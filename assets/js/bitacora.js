@@ -12,7 +12,7 @@
     };
     const CAMPOS = {
         nit_empresa: 'NIT', nombre_clinica: 'Clínica', representante_legal: 'Representante',
-        telefono: 'Teléfono', email_contacto: 'Email de contacto', plan_contratado: 'Plan',
+        telefono: 'Teléfono', email_contacto: 'Email de contacto', plan_contratado: 'Plan', codigo_cie: 'Código', descripcion: 'Descripción', version: 'Versión',
         fecha_activacion: 'Activación', fecha_vencimiento: 'Vencimiento',
         nombre: 'Nombre', usuario: 'Usuario', email: 'Email', rol: 'Rol', clinica: 'Clínica',
         password: 'Contraseña', estado: 'Estado',

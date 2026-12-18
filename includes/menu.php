@@ -32,6 +32,9 @@ function claseActiva($pagina) {
                 <li<?php echo claseActiva("planes.php"); ?>>
                     <a href="planes.php"> <i class="menu-icon fa fa-tags"></i>Planes</a>
                 </li>
+                <li<?php echo claseActiva("diagnosticos.php"); ?>>
+                    <a href="diagnosticos.php"> <i class="menu-icon fa fa-stethoscope"></i>Diagnósticos CIE</a>
+                </li>
                 <li<?php echo claseActiva("bitacora.php"); ?>>
                     <a href="bitacora.php"> <i class="menu-icon fa fa-history"></i>Bitácora</a>
                 </li>

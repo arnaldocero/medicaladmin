@@ -12,6 +12,7 @@ Interfaz basada en la plantilla [ElaAdmin](https://colorlib.com/polygon/elaadmin
 | `index.php` | admin, superadmin | Dashboard: clínicas activas, membresías vigentes, por vencer y vencidas |
 | `membresias.php` | superadmin | Clínicas clientes: crear (con su sede y administrador), plan, modo de facturación y módulos de HMS, renovar, suspender y reactivar |
 | `usuarios_clinicas.php` | admin, superadmin | Usuarios de cada clínica con su rol |
+| `diagnosticos.php` | superadmin | Catálogo CIE-10 / CIE-11 común a todas las clínicas (en HMS es solo de consulta) |
 | `usuarios.php` | superadmin | Personal del panel |
 
 ## Estructura
