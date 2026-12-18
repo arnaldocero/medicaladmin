@@ -5,6 +5,7 @@
 // Deben coincidir con CLINICA_MODULOS y CLINICA_MODOS_FACTURACION de HMS (config/clinica.php).
 // "eps" y "particular" no están aquí porque los decide el modo de facturación.
 const MODULOS_HMS = [
+    'caja'                => 'Arqueo de caja (abrir caja para poder cobrar)',
     'farmacia'            => 'Farmacia (inventario, fórmulas y despacho)',
     'inventario'          => 'Inventario de artículos',
     'rips'                => 'RIPS en JSON',
