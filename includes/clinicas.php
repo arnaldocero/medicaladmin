@@ -6,6 +6,7 @@
 // "eps" y "particular" no están aquí porque los decide el modo de facturación.
 const MODULOS_HMS = [
     'caja'                => 'Arqueo de caja (abrir caja para poder cobrar)',
+    'avisos_citas'        => 'Avisos de citas al paciente por correo',
     'farmacia'            => 'Farmacia (inventario, fórmulas y despacho)',
     'inventario'          => 'Inventario de artículos',
     'rips'                => 'RIPS en JSON',
