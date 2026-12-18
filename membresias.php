@@ -39,7 +39,7 @@ $planes = obtenerPlanes(Conexion::conectar());
                                         <th>NIT / Clínica</th>
                                         <th>Representante</th>
                                         <th>Plan</th>
-                                        <th>Usuarios</th>
+                                        <th>Médicos / Usuarios</th>
                                         <th>Configuración</th>
                                         <th>Vencimiento</th>
                                         <th class="text-center">Acciones</th>
@@ -96,7 +96,7 @@ $planes = obtenerPlanes(Conexion::conectar());
                             <label>Plan Contratado</label>
                             <select name="plan_contratado" id="plan_contratado" class="form-control">
                                 <?php foreach ($planes as $codigo => $p): ?>
-                                <option value="<?php echo htmlspecialchars($codigo, ENT_QUOTES, "UTF-8"); ?>"><?php echo htmlspecialchars($p["nombre"], ENT_QUOTES, "UTF-8") . " — " . formatoPesos($p["precio_mensual"]) . "/mes" . ($p["max_usuarios"] !== null ? " · máx. " . (int)$p["max_usuarios"] . " usuarios" : ""); ?></option>
+                                <option value="<?php echo htmlspecialchars($codigo, ENT_QUOTES, "UTF-8"); ?>" data-medicos="<?php echo $p["max_medicos"] ?? "sin límite"; ?>" data-usuarios="<?php echo $p["max_usuarios"] ?? "sin límite"; ?>"><?php echo htmlspecialchars($p["nombre"], ENT_QUOTES, "UTF-8") . " — " . formatoPesos($p["precio_mensual"]) . "/mes"; ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -107,6 +107,21 @@ $planes = obtenerPlanes(Conexion::conectar());
                         <div class="col-md-4 form-group">
                             <label>Fecha Vencimiento</label>
                             <input type="date" name="fecha_vencimiento" id="fecha_vencimiento" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <h6 class="border-top pt-3 mt-1"><i class="fa fa-users"></i> Límites</h6>
+                    <div class="row">
+                        <div class="col-md-4 form-group">
+                            <label for="limite_medicos">Médicos</label>
+                            <input type="number" name="limite_medicos" id="limite_medicos" class="form-control" min="0" step="1">
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label for="limite_usuarios">Usuarios</label>
+                            <input type="number" name="limite_usuarios" id="limite_usuarios" class="form-control" min="0" step="1">
+                        </div>
+                        <div class="col-md-4 form-group small text-muted align-self-center mb-0">
+                            Vacío = el de su plan. 0 = sin límite. Los usuarios son el personal que no es médico, incluido el administrador.
                         </div>
                     </div>
 

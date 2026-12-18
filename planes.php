@@ -16,15 +16,17 @@ include "includes/header.php";
                         </div>
                         <div class="card-body">
                             <p class="text-muted small">
-                                El precio mensual se usa para calcular los ingresos del dashboard. El límite de usuarios
-                                impide crear o reactivar usuarios de una clínica que ya llegó al máximo de su plan
-                                (vacío = sin límite).
+                                El precio mensual se usa para calcular los ingresos del dashboard. Los límites
+                                impiden que la clínica agregue más médicos o usuarios, tanto desde HMS como desde este panel
+                                (vacío = sin límite). Los usuarios son el personal que no es médico, incluido el administrador;
+                                los pacientes no cuentan. En Membresías / Clínicas puedes darle a un cliente un límite distinto.
                             </p>
                             <table class="table table-striped table-bordered">
                                 <thead class="thead-dark">
                                     <tr>
                                         <th>Plan</th>
                                         <th>Precio mensual</th>
+                                        <th>Límite de médicos</th>
                                         <th>Límite de usuarios</th>
                                         <th>Clínicas activas</th>
                                         <th>Ingreso mensual (vigentes)</th>
@@ -62,7 +64,11 @@ include "includes/header.php";
                         <input type="number" id="precio_mensual" name="precio_mensual" class="form-control" min="0" step="1" required>
                     </div>
                     <div class="form-group">
-                        <label for="max_usuarios">Límite de usuarios activos por clínica</label>
+                        <label for="max_medicos">Límite de médicos activos por clínica</label>
+                        <input type="number" id="max_medicos" name="max_medicos" class="form-control" min="1" step="1" placeholder="Sin límite">
+                    </div>
+                    <div class="form-group">
+                        <label for="max_usuarios">Límite de usuarios activos por clínica (personal que no es médico)</label>
                         <input type="number" id="max_usuarios" name="max_usuarios" class="form-control" min="1" step="1" placeholder="Sin límite">
                         <small class="text-muted">Déjalo vacío para no limitar.</small>
                     </div>

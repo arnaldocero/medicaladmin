@@ -27,14 +27,14 @@
         $.get('ajax/planes_ajax.php', { action: 'listar' }, function(data) {
             let html = '';
             data.forEach(p => {
-                const limite = p.max_usuarios === null ? '<span class="text-muted">Sin límite</span>' : Number(p.max_usuarios);
-                // Avisa si alguna clínica del plan ya tiene más usuarios activos que el límite
-                const excedido = p.max_usuarios !== null && Number(p.max_en_uso) > Number(p.max_usuarios)
-                    ? ' <span class="badge badge-danger" title="Hay clínicas por encima del límite">excedido</span>' : '';
+                // Avisa si alguna clínica del plan ya supera su límite
+                const limite = (max, exceden) => (max === null ? '<span class="text-muted">Sin límite</span>' : Number(max))
+                    + (Number(exceden) ? ` <span class="badge badge-danger" title="Clínicas por encima de su límite">${Number(exceden)} excedida(s)</span>` : '');
                 html += `<tr>
                     <td><b>${esc(p.nombre)}</b><br><small class="text-muted">${esc(p.codigo)}</small></td>
                     <td data-order="${Number(p.precio_mensual)}">${pesos(p.precio_mensual)}</td>
-                    <td>${limite}${excedido}</td>
+                    <td>${limite(p.max_medicos, p.exceden_medicos)}</td>
+                    <td>${limite(p.max_usuarios, p.exceden_usuarios)}</td>
                     <td>${Number(p.clinicas)} <small class="text-muted">(${Number(p.vigentes)} vigentes)</small></td>
                     <td data-order="${Number(p.precio_mensual) * Number(p.vigentes)}">${pesos(Number(p.precio_mensual) * Number(p.vigentes))}</td>
                     <td class="text-center">
@@ -52,6 +52,7 @@
             $("#codigoPlan").text(p.codigo);
             $("#nombre_plan").val(p.nombre);
             $("#precio_mensual").val(Math.round(Number(p.precio_mensual)));
+            $("#max_medicos").val(p.max_medicos === null ? '' : p.max_medicos);
             $("#max_usuarios").val(p.max_usuarios === null ? '' : p.max_usuarios);
             $("#tituloModalPlan").text("Editar plan " + p.nombre);
             $("#modalPlan").modal("show");

@@ -39,14 +39,15 @@ $porPlan = $db->query("SELECT p.codigo, p.nombre, p.precio_mensual,
     GROUP BY p.id ORDER BY p.orden, p.id")->fetchAll(PDO::FETCH_ASSOC);
 $ingresoMensual = array_sum(array_column($porPlan, "ingreso"));
 
-// Clínicas activas con más usuarios activos que el límite de su plan
-$excedidas = $db->query("SELECT c.nombre_clinica, c.nit_empresa, p.nombre AS plan, p.max_usuarios,
-        (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") AS usuarios
+// Clínicas activas con más médicos o usuarios activos que su límite (el propio o el del plan)
+$excedidas = $db->query("SELECT c.nombre_clinica, c.nit_empresa, p.nombre AS plan,
+        " . USO_MEDICOS . " AS medicos, " . LIMITE_MEDICOS . " AS limite_med,
+        " . USO_USUARIOS . " AS usuarios, " . LIMITE_USUARIOS . " AS limite_usu
     FROM clientes_clinicas c
-    INNER JOIN planes p ON p.codigo = c.plan_contratado
-    WHERE c.estado = 1 AND p.max_usuarios IS NOT NULL
-    HAVING usuarios > p.max_usuarios
-    ORDER BY usuarios - p.max_usuarios DESC")->fetchAll(PDO::FETCH_ASSOC);
+    LEFT JOIN planes p ON p.codigo = c.plan_contratado
+    WHERE c.estado = 1
+    HAVING medicos > limite_med OR usuarios > limite_usu
+    ORDER BY c.nombre_clinica")->fetchAll(PDO::FETCH_ASSOC);
 
 // Los ingresos solo los ve el superadmin
 $verIngresos = $_SESSION["rol"] === "superadmin";
@@ -142,22 +143,23 @@ $tarjetas = [
                     <?php if (!empty($excedidas)): ?>
                     <div class="card border-danger">
                         <div class="card-header bg-danger text-white">
-                            <strong class="card-title mb-0"><i class="fa fa-users"></i> Clínicas por encima del límite de usuarios</strong>
+                            <strong class="card-title mb-0"><i class="fa fa-users"></i> Clínicas por encima de su límite</strong>
                         </div>
                         <div class="card-body">
-                            <p class="small text-muted">No pueden crear ni reactivar usuarios hasta bajar del límite o cambiar a un plan mayor.</p>
+                            <p class="small text-muted">No pueden agregar más médicos o usuarios hasta bajar del límite, cambiar de plan o recibir un límite propio.</p>
                             <div class="table-responsive">
                                 <table class="table table-sm table-hover mb-0">
                                     <thead>
-                                        <tr><th>Clínica</th><th>Plan</th><th>Usuarios activos</th><th>Límite</th></tr>
+                                        <tr><th>Clínica</th><th>Plan</th><th>Médicos / límite</th><th>Usuarios / límite</th></tr>
                                     </thead>
                                     <tbody>
                                         <?php foreach ($excedidas as $c): ?>
                                         <tr>
                                             <td><b><?php echo h($c["nombre_clinica"]); ?></b><br><small class="text-muted"><?php echo h($c["nit_empresa"]); ?></small></td>
                                             <td><?php echo h($c["plan"]); ?></td>
-                                            <td class="text-danger font-weight-bold"><?php echo (int)$c["usuarios"]; ?></td>
-                                            <td><?php echo (int)$c["max_usuarios"]; ?></td>
+                                            <?php foreach ([["medicos", "limite_med"], ["usuarios", "limite_usu"]] as [$uso, $lim]): ?>
+                                            <td class="<?php echo $c[$lim] !== null && (int)$c[$uso] > (int)$c[$lim] ? "text-danger font-weight-bold" : ""; ?>"><?php echo (int)$c[$uso] . " / " . ($c[$lim] ?? "sin límite"); ?></td>
+                                            <?php endforeach; ?>
                                         </tr>
                                         <?php endforeach; ?>
                                     </tbody>

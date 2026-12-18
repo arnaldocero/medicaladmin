@@ -69,7 +69,7 @@ try {
         if ($nuevo !== '0' && $nuevo !== '1') errorValidacion("Estado no válido");
         $nuevo = (int)$nuevo;
 
-        $stmt = $db->prepare("SELECT u.usuario, u.estado, u.clinica_id, c.estado AS clinica_estado
+        $stmt = $db->prepare("SELECT u.usuario, u.estado, u.clinica_id, u.rol_id, c.estado AS clinica_estado
             FROM usuarios_clinicas u INNER JOIN clientes_clinicas c ON u.clinica_id = c.id WHERE u.id = :id");
         $stmt->execute([":id" => $id]);
         $actual = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -81,7 +81,7 @@ try {
             $stmt = $db->prepare("SELECT COUNT(*) FROM usuarios_clinicas WHERE usuario = :usr AND estado = 1 AND id <> :id");
             $stmt->execute([":usr" => $actual["usuario"], ":id" => $id]);
             if ($stmt->fetchColumn()) errorValidacion("No se puede reactivar: ya hay otro usuario activo llamado " . $actual["usuario"]);
-            if ((int)$actual["estado"] !== 1) verificarLimiteUsuarios($db, $actual["clinica_id"], $id);
+            if ((int)$actual["estado"] !== 1) verificarLimiteUsuarios($db, $actual["clinica_id"], $actual["rol_id"]);
         }
 
         $stmt = $db->prepare("UPDATE usuarios_clinicas SET estado = :nuevo WHERE id = :id AND estado <> :nuevo2");
@@ -133,15 +133,16 @@ try {
         $stmt->execute([":usr" => $usuario, ":id" => $id ?? 0]);
         if ($stmt->fetchColumn()) errorValidacion("Ya existe un usuario activo con ese nombre de usuario");
 
-        // Límite de usuarios del plan: al crear, o al mover un usuario activo a otra clínica
+        // Límites de la clínica: al crear, o si un usuario activo cambia de clínica o pasa de personal a médico (o al revés)
         if ($id === null) {
-            verificarLimiteUsuarios($db, $clinicaId);
+            verificarLimiteUsuarios($db, $clinicaId, $rolId);
         } else {
-            $stmt = $db->prepare("SELECT clinica_id, estado FROM usuarios_clinicas WHERE id = :id");
+            $stmt = $db->prepare("SELECT clinica_id, estado, rol_id FROM usuarios_clinicas WHERE id = :id");
             $stmt->execute([":id" => $id]);
             $actualUC = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($actualUC && (int)$actualUC["estado"] === 1 && (int)$actualUC["clinica_id"] !== $clinicaId) {
-                verificarLimiteUsuarios($db, $clinicaId, $id);
+            if ($actualUC && (int)$actualUC["estado"] === 1 && ((int)$actualUC["clinica_id"] !== $clinicaId
+                    || esRolMedico($db, $actualUC["rol_id"]) !== esRolMedico($db, $rolId))) {
+                verificarLimiteUsuarios($db, $clinicaId, $rolId);
             }
         }
 

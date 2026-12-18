@@ -8,6 +8,7 @@
     $(document).ready(function() {
         listarClinicas();
         $("#filtroEstadoClinica").on("change", listarClinicas);
+        $("#plan_contratado").on("change", mostrarLimitesPlan);
 
         $("#formClinica").off("submit").on("submit", function(e) {
             e.preventDefault();
@@ -43,6 +44,23 @@
         });
     });
 
+    // El límite del plan elegido se ve como texto de ayuda en los campos vacíos
+    function mostrarLimitesPlan() {
+        const plan = $("#plan_contratado option:selected");
+        $("#limite_medicos").attr("placeholder", "Plan: " + plan.data("medicos"));
+        $("#limite_usuarios").attr("placeholder", "Plan: " + plan.data("usuarios"));
+    }
+
+    // Uso frente al límite; en rojo si lo supera. El asterisco indica un límite propio de la clínica
+    function cupo(nombre, usados, limite, propio) {
+        usados = Number(usados);
+        const marca = propio === null ? '' : '<span title="Límite propio de esta clínica">*</span>';
+        if (limite === null) return `${nombre}: ${usados} <span class="text-muted">/ sin límite</span>${marca}`;
+        const max = Number(limite);
+        const clase = usados > max ? 'text-danger font-weight-bold' : (usados === max ? 'text-warning font-weight-bold' : '');
+        return `${nombre}: <span class="text-nowrap ${clase}">${usados} / ${max}${marca}</span>` + (usados > max ? ' <span class="badge badge-danger">excede</span>' : '');
+    }
+
     window.listarClinicas = function() {
         $.get('ajax/membresias_ajax.php', { action: 'listar', estado: $("#filtroEstadoClinica").val() || '1' }, function(data) {
             let html = '';
@@ -57,18 +75,11 @@
                 const vence = dias === null ? '<span class="badge badge-secondary">Sin fecha</span>'
                     : dias < 0 ? '<span class="badge badge-danger">Vencida: sin acceso</span>'
                     : dias <= 30 ? `<span class="badge badge-warning">${dias === 0 ? 'Vence hoy' : 'Faltan ' + dias + ' día(s)'}</span>` : '';
-                // Usuarios activos frente al límite del plan; en rojo si lo supera
-                const max = c.max_usuarios === null ? null : Number(c.max_usuarios);
-                const usados = Number(c.usuarios_activos);
-                const usuarios = max === null
-                    ? `${usados} <small class="text-muted">/ sin límite</small>`
-                    : `<span class="${usados > max ? 'text-danger font-weight-bold' : (usados === max ? 'text-warning font-weight-bold' : '')}">${usados} / ${max}</span>`
-                      + (usados > max ? ' <span class="badge badge-danger">excede</span>' : '');
                 html += `<tr class="${activa ? '' : 'text-muted'}">
                     <td><b>${esc(c.nit_empresa)}</b><br>${esc(c.nombre_clinica)}${activa ? '' : ' <span class="badge badge-secondary">Suspendida</span>'}</td>
                     <td>${esc(c.representante_legal)}</td>
                     <td><span class="badge ${badgePlan}">${esc(c.plan_nombre || c.plan_contratado)}</span></td>
-                    <td data-order="${usados}">${usuarios}</td>
+                    <td data-order="${Number(c.medicos) + Number(c.usuarios)}"><small>${cupo('Médicos', c.medicos, c.limite_med, c.limite_medicos)}<br>${cupo('Usuarios', c.usuarios, c.limite_usu, c.limite_usuarios)}</small></td>
                     <td><small>${esc(MODOS[c.modo_facturacion] || c.modo_facturacion)}${apagados.length ? '<br><span class="text-muted">Sin: ' + apagados.join(', ') + '</span>' : ''}</small></td>
                     <td data-order="${esc(c.fecha_vencimiento || '')}"><small>${esc(c.fecha_vencimiento || '—')}</small><br>${vence}</td>
                     <td class="text-center text-nowrap">
@@ -94,6 +105,9 @@
             $("#plan_contratado").val(c.plan_contratado);
             $("#fecha_activacion").val(c.fecha_activacion);
             $("#fecha_vencimiento").val(c.fecha_vencimiento);
+            $("#limite_medicos").val(c.limite_medicos);
+            $("#limite_usuarios").val(c.limite_usuarios);
+            mostrarLimitesPlan();
             $("#modo_facturacion").val(c.modo_facturacion);
             const apagados = (c.modulos_inactivos || '').split(',');
             $("input[name='modulos[]']").each(function() { this.checked = !apagados.includes(this.value); });
@@ -167,6 +181,7 @@
         const hoy = new Date();
         $("#fecha_activacion").val(f(hoy));
         $("#fecha_vencimiento").val(f(new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate())));
+        mostrarLimitesPlan();
         mostrarAlta(true);
         $(".modal-title").text("Nueva Clínica");
     }

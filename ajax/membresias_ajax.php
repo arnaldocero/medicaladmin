@@ -16,7 +16,7 @@ verificarSesion(["superadmin"], true);
 // Datos de una clínica para la bitácora
 function fotoClinica(PDO $db, $id) {
     $stmt = $db->prepare("SELECT nit_empresa, nombre_clinica, representante_legal, telefono, email_contacto,
-            plan_contratado, modo_facturacion, modulos_inactivos, fecha_activacion, fecha_vencimiento
+            plan_contratado, modo_facturacion, modulos_inactivos, limite_medicos, limite_usuarios, fecha_activacion, fecha_vencimiento
         FROM clientes_clinicas WHERE id = :id");
     $stmt->execute([":id" => $id]);
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -37,9 +37,10 @@ try {
         $estado = $_GET['estado'] ?? '1';
         $where = ($estado === '1' || $estado === '0') ? "WHERE c.estado = " . (int)$estado : "";
 
-        // Con el nombre del plan, su límite y los usuarios activos de cada clínica
-        $stmt = $db->prepare("SELECT c.*, p.nombre AS plan_nombre, p.max_usuarios,
-                (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") AS usuarios_activos,
+        // Con el nombre del plan y el uso y límite de médicos y de usuarios de cada clínica
+        $stmt = $db->prepare("SELECT c.*, p.nombre AS plan_nombre,
+                " . USO_MEDICOS . " AS medicos, " . LIMITE_MEDICOS . " AS limite_med,
+                " . USO_USUARIOS . " AS usuarios, " . LIMITE_USUARIOS . " AS limite_usu,
                 DATEDIFF(c.fecha_vencimiento, CURDATE()) AS dias
             FROM clientes_clinicas c
             LEFT JOIN planes p ON p.codigo = c.plan_contratado
@@ -75,7 +76,9 @@ try {
             ":f_a" => $activacion,
             ":f_v" => $vencimiento,
             ":modo" => $configHms['modo'],
-            ":inac" => $configHms['inactivos']
+            ":inac" => $configHms['inactivos'],
+            ":lmed" => limitePost('limite_medicos', 'El límite propio de médicos', 0),
+            ":lusu" => limitePost('limite_usuarios', 'El límite propio de usuarios', 0)
         ];
         // Una clínica nueva se crea lista para entrar: con su sede y su administrador
         $alta = $id === null ? datosAltaPost($db, $datos[":nom"]) : null;
@@ -86,14 +89,16 @@ try {
             // EDITAR
             $sql = "UPDATE clientes_clinicas SET nit_empresa=:nit, nombre_clinica=:nom, representante_legal=:rep,
                     telefono=:tel, email_contacto=:ema, plan_contratado=:pla, fecha_activacion=:f_a,
-                    fecha_vencimiento=:f_v, modo_facturacion=:modo, modulos_inactivos=:inac WHERE id=:id";
+                    fecha_vencimiento=:f_v, modo_facturacion=:modo, modulos_inactivos=:inac,
+                    limite_medicos=:lmed, limite_usuarios=:lusu WHERE id=:id";
             $stmt = $db->prepare($sql);
             $stmt->bindValue(":id", $id, PDO::PARAM_INT);
         } else {
             // NUEVO
             $sql = "INSERT INTO clientes_clinicas (nit_empresa, nombre_clinica, representante_legal, telefono,
-                    email_contacto, plan_contratado, fecha_activacion, fecha_vencimiento, modo_facturacion, modulos_inactivos, estado)
-                    VALUES (:nit, :nom, :rep, :tel, :ema, :pla, :f_a, :f_v, :modo, :inac, 1)";
+                    email_contacto, plan_contratado, fecha_activacion, fecha_vencimiento, modo_facturacion, modulos_inactivos,
+                    limite_medicos, limite_usuarios, estado)
+                    VALUES (:nit, :nom, :rep, :tel, :ema, :pla, :f_a, :f_v, :modo, :inac, :lmed, :lusu, 1)";
             $stmt = $db->prepare($sql);
         }
 
@@ -128,17 +133,14 @@ try {
             }
         }
 
-        // Si el nuevo plan tiene un límite menor que los usuarios activos actuales, se avisa (no se desactiva a nadie)
+        // Si la clínica ya supera sus límites, se avisa (no se desactiva a nadie)
         $aviso = null;
-        $max = $planes[$plan]["max_usuarios"];
-        if ($id !== null && $max !== null) {
-            $stmt = $db->prepare("SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = :id AND u.estado = 1 AND " . SIN_PACIENTES);
-            $stmt->execute([":id" => $idGuardado]);
-            $activos = (int)$stmt->fetchColumn();
-            if ($activos > (int)$max) {
-                $aviso = "La clínica tiene $activos usuarios activos y el plan " . $planes[$plan]["nombre"]
-                       . " permite " . (int)$max . ". No podrá crear ni reactivar usuarios hasta bajar de ese número.";
-            }
+        if ($id !== null) {
+            $c = cupoDeClinica($db, $idGuardado);
+            $excesos = [];
+            if ($c["limite_med"] !== null && (int)$c["medicos"] > (int)$c["limite_med"]) $excesos[] = (int)$c["medicos"] . " médicos activos (límite " . (int)$c["limite_med"] . ")";
+            if ($c["limite_usu"] !== null && (int)$c["usuarios"] > (int)$c["limite_usu"]) $excesos[] = (int)$c["usuarios"] . " usuarios activos (límite " . (int)$c["limite_usu"] . ")";
+            if ($excesos) $aviso = "La clínica tiene " . implode(" y ", $excesos) . ". No se desactiva a nadie, pero no podrá agregar más hasta bajar de ese número.";
         }
 
         $respuesta = ["status" => "success", "aviso" => $aviso];

@@ -40,7 +40,8 @@ sql/         Scripts de cambios en la base de datos
 
 ## Relación con HMS
 
-- Comparte la base de datos con HMS. Requiere sus migraciones 012 (`modo_facturacion`, `modulos_inactivos`) y 015 (roles por clínica).
+- Comparte la base de datos con HMS. Requiere sus migraciones 012 (`modo_facturacion`, `modulos_inactivos`), 015 (roles por clínica) y 016 (límites de médicos y usuarios).
+- Límites: los del plan, o los propios de la clínica si se le ponen (vacío = plan, 0 = sin límite). HMS los aplica con `cupoClinica()` de `config/roles.php`.
 - `includes/clinicas.php` repite la lista de módulos y modos de `config/clinica.php` de HMS: si allá se agrega un módulo, agregarlo también aquí.
 - Una clínica suspendida o vencida queda sin acceso a HMS en menos de un minuto.
 - Los enlaces de acceso abren `restablecer_password.php` de HMS (`hms_url` en `config.php`, o se deduce de `url_base`).

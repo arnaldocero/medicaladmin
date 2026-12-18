@@ -20,7 +20,7 @@ if ($action !== 'listar') {
 
 // Datos de un plan para la bitácora
 function fotoPlan(PDO $db, $id) {
-    $stmt = $db->prepare("SELECT codigo, nombre, precio_mensual, max_usuarios FROM planes WHERE id = :id");
+    $stmt = $db->prepare("SELECT codigo, nombre, precio_mensual, max_medicos, max_usuarios FROM planes WHERE id = :id");
     $stmt->execute([":id" => $id]);
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 }
@@ -29,22 +29,21 @@ try {
     $db = Conexion::conectar();
 
     if ($action == 'listar') {
-        // Uso de cada plan: clínicas activas, vigentes y la que más usuarios tiene
-        $stmt = $db->query("SELECT p.id, p.codigo, p.nombre, p.precio_mensual, p.max_usuarios,
+        // Uso de cada plan: clínicas activas, vigentes y cuántas superan su límite
+        $stmt = $db->query("SELECT p.id, p.codigo, p.nombre, p.precio_mensual, p.max_medicos, p.max_usuarios,
                 COUNT(c.id) AS clinicas,
                 COALESCE(SUM(c.fecha_vencimiento >= CURDATE()), 0) AS vigentes,
-                COALESCE(MAX(u.activos), 0) AS max_en_uso
+                COALESCE(SUM(" . USO_MEDICOS . " > " . LIMITE_MEDICOS . "), 0) AS exceden_medicos,
+                COALESCE(SUM(" . USO_USUARIOS . " > " . LIMITE_USUARIOS . "), 0) AS exceden_usuarios
             FROM planes p
             LEFT JOIN clientes_clinicas c ON c.plan_contratado = p.codigo AND c.estado = 1
-            LEFT JOIN (SELECT clinica_id, COUNT(*) AS activos FROM usuarios_clinicas u WHERE estado = 1 AND " . SIN_PACIENTES . " GROUP BY clinica_id) u
-                   ON u.clinica_id = c.id
             GROUP BY p.id ORDER BY p.orden, p.id");
         echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
         exit;
     }
 
     if ($action == 'obtener') {
-        $stmt = $db->prepare("SELECT id, codigo, nombre, precio_mensual, max_usuarios FROM planes WHERE id = :id");
+        $stmt = $db->prepare("SELECT id, codigo, nombre, precio_mensual, max_medicos, max_usuarios FROM planes WHERE id = :id");
         $stmt->bindValue(":id", idPost('id'), PDO::PARAM_INT);
         $stmt->execute();
         echo json_encode($stmt->fetch(PDO::FETCH_ASSOC));
@@ -66,29 +65,23 @@ try {
             errorValidacion("El precio mensual debe ser un número mayor o igual a 0");
         }
 
-        $max = trim((string)($_POST['max_usuarios'] ?? ''));
-        if ($max !== '' && (!ctype_digit($max) || (int)$max < 1 || (int)$max > 100000)) {
-            errorValidacion("El límite de usuarios debe ser un número entero de 1 en adelante, o vacío para ilimitado");
-        }
+        $maxMedicos = limitePost('max_medicos', 'El límite de médicos', 1);
+        $maxUsuarios = limitePost('max_usuarios', 'El límite de usuarios', 1);
 
-        $stmt = $db->prepare("UPDATE planes SET nombre = :n, precio_mensual = :p, max_usuarios = :m WHERE id = :id");
-        $stmt->execute([":n" => $nombre, ":p" => round((float)$precio, 2), ":m" => $max === '' ? null : (int)$max, ":id" => $id]);
+        $stmt = $db->prepare("UPDATE planes SET nombre = :n, precio_mensual = :p, max_medicos = :med, max_usuarios = :usu WHERE id = :id");
+        $stmt->execute([":n" => $nombre, ":p" => round((float)$precio, 2), ":med" => $maxMedicos, ":usu" => $maxUsuarios, ":id" => $id]);
 
         $cambios = cambiosEntre($antes, fotoPlan($db, $id));
         if ($cambios) {
             registrarBitacora($db, "editar", "plan", $id, "Editó el plan " . $antes["codigo"], $cambios);
         }
 
-        // Aviso si con el nuevo límite ya hay clínicas excedidas (no se desactiva a nadie)
-        $aviso = null;
-        if ($max !== '') {
-            $stmt = $db->prepare("SELECT COUNT(*) FROM clientes_clinicas c
-                WHERE c.estado = 1 AND c.plan_contratado = :codigo
-                  AND (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") > :max");
-            $stmt->execute([":codigo" => $antes["codigo"], ":max" => (int)$max]);
-            $excedidas = (int)$stmt->fetchColumn();
-            if ($excedidas) $aviso = "$excedidas clínica(s) de este plan ya superan el nuevo límite. Aparecen en el dashboard.";
-        }
+        // Aviso si con los nuevos límites ya hay clínicas excedidas (no se desactiva a nadie)
+        $stmt = $db->prepare("SELECT COUNT(*) FROM clientes_clinicas c INNER JOIN planes p ON p.codigo = c.plan_contratado
+            WHERE c.estado = 1 AND p.id = :id AND (" . USO_MEDICOS . " > " . LIMITE_MEDICOS . " OR " . USO_USUARIOS . " > " . LIMITE_USUARIOS . ")");
+        $stmt->execute([":id" => $id]);
+        $excedidas = (int)$stmt->fetchColumn();
+        $aviso = $excedidas ? "$excedidas clínica(s) de este plan superan su límite. Aparecen en el dashboard." : null;
 
         echo json_encode(["status" => "success", "aviso" => $aviso]);
         exit;

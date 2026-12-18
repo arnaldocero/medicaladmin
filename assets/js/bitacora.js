@@ -16,7 +16,8 @@
         fecha_activacion: 'Activación', fecha_vencimiento: 'Vencimiento',
         nombre: 'Nombre', usuario: 'Usuario', email: 'Email', rol: 'Rol', clinica: 'Clínica',
         password: 'Contraseña', estado: 'Estado',
-        codigo: 'Código', precio_mensual: 'Precio mensual', max_usuarios: 'Límite de usuarios'
+        codigo: 'Código', precio_mensual: 'Precio mensual', max_medicos: 'Límite de médicos', max_usuarios: 'Límite de usuarios',
+        limite_medicos: 'Límite propio de médicos', limite_usuarios: 'Límite propio de usuarios'
     };
 
     $(document).ready(function() {
