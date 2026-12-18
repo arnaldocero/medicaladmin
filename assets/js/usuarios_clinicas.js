@@ -40,6 +40,7 @@
                     <td>${activo ? '<span class="badge badge-success">Activo</span>' : '<span class="badge badge-secondary">Inactivo</span>'}</td>
                     <td class="text-center text-nowrap">
                         <button class="btn btn-warning btn-sm" title="Editar" onclick="editarUserC(${Number(u.id)})"><i class="fa fa-edit"></i></button>
+                        ${activo ? `<button class="btn btn-primary btn-sm" title="Enlace para crear su contraseña" onclick="enlaceAccesoUserC(${Number(u.id)})"><i class="fa fa-key"></i></button>` : ''}
                         ${botonEstado}
                     </td>
                 </tr>`;
@@ -67,6 +68,28 @@
                     listarTodosLosUsuarios();
                 } else {
                     Swal.fire('Error', res.message || 'No se pudo cambiar el estado', 'error');
+                }
+            });
+        });
+    }
+
+    window.enlaceAccesoUserC = function(id) {
+        Swal.fire({
+            title: 'Enlace de acceso',
+            text: 'Se creará un enlace de un solo uso para que el usuario ponga su propia contraseña. La actual sigue sirviendo hasta que la cambie.',
+            icon: 'question',
+            input: 'checkbox',
+            inputPlaceholder: 'Enviárselo también por correo',
+            showCancelButton: true,
+            confirmButtonText: 'Crear enlace',
+            cancelButtonText: 'Cancelar'
+        }).then((r) => {
+            if (!r.isConfirmed) return;
+            $.post('ajax/usuarios_clinicas_ajax.php', { action: 'enlace_acceso', id: id, enviar: r.value ? '1' : '0' }, function(res) {
+                if (res.status === 'success') {
+                    mostrarEnlaceAcceso('Enlace creado', res);
+                } else {
+                    Swal.fire('Error', res.message || 'No se pudo crear el enlace', 'error');
                 }
             });
         });

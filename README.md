@@ -10,7 +10,7 @@ Interfaz basada en la plantilla [ElaAdmin](https://colorlib.com/polygon/elaadmin
 | Página | Rol | Función |
 |---|---|---|
 | `index.php` | admin, superadmin | Dashboard: clínicas activas, membresías vigentes, por vencer y vencidas |
-| `membresias.php` | superadmin | Clínicas clientes: NIT, plan, fechas de activación y vencimiento |
+| `membresias.php` | superadmin | Clínicas clientes: crear (con su sede y administrador), plan, modo de facturación y módulos de HMS, renovar, suspender y reactivar |
 | `usuarios_clinicas.php` | admin, superadmin | Usuarios de cada clínica con su rol |
 | `usuarios.php` | superadmin | Personal del panel |
 
@@ -36,6 +36,14 @@ sql/         Scripts de cambios en la base de datos
    y `correo_remitente` (una cuenta del mismo dominio).
 5. Avisos de vencimiento: en cPanel → Cron Jobs, una vez al día:
    `php -q /home/USUARIO/public_html/HMSadmin/cron/avisos_vencimiento.php >> /home/USUARIO/public_html/HMSadmin/logs/avisos.log 2>&1`
+
+## Relación con HMS
+
+- Comparte la base de datos con HMS. Requiere su migración 012 (`modo_facturacion`, `modulos_inactivos`).
+- `includes/clinicas.php` repite la lista de módulos y modos de `config/clinica.php` de HMS: si allá se agrega un módulo, agregarlo también aquí.
+- Una clínica suspendida o vencida queda sin acceso a HMS en menos de un minuto.
+- Los enlaces de acceso abren `restablecer_password.php` de HMS (`hms_url` en `config.php`, o se deduce de `url_base`).
+- El panel usa su propia cookie de sesión (`HMSADMIN`) para no mezclarse con la de HMS en el mismo dominio.
 
 ## Flujo de trabajo
 

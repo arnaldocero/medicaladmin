@@ -4,6 +4,7 @@
 // config.php está en .gitignore: nunca se sube al repositorio.
 return [
     'db_host' => 'localhost',
+    // 'db_port' => 3307,   // opcional: solo si MySQL no usa el puerto 3306
     'db_name' => 'nombre_base_de_datos',
     'db_user' => 'usuario',
     'db_pass' => 'contraseña',
@@ -14,6 +15,10 @@ return [
     // URL pública del panel, sin "/" final. Se usa en los enlaces de los correos
     // (recuperación de contraseña). Ej.: https://midominio.com/HMSadmin
     'url_base' => 'https://midominio.com/HMSadmin',
+
+    // URL del sistema HMS, sin "/" final, para los enlaces de acceso de las clínicas.
+    // Si se omite se deduce de url_base quitando "admin" (.../HMSadmin → .../HMS).
+    // 'hms_url' => 'https://midominio.com/HMS',
 
     // Correos: 'mail' envía con mail() de PHP (cPanel); 'archivo' los guarda en logs/correos (local)
     'correo_modo'      => 'mail',

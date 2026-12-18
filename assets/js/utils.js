@@ -102,3 +102,28 @@ window.esc = function(valor) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 };
+
+// Muestra el enlace para crear la contraseña, con botón de copiar (para enviarlo por WhatsApp, etc.)
+window.mostrarEnlaceAcceso = function(titulo, res) {
+    Swal.fire({
+        title: titulo,
+        icon: 'success',
+        html: `<p class="mb-2">Usuario: <b>${esc(res.usuario)}</b></p>
+               <p class="small mb-2">${res.enviado ? 'El enlace se envió a su correo. También puedes copiarlo:' : 'Envíale este enlace para que cree su contraseña:'}</p>
+               <div class="input-group">
+                 <input type="text" id="enlaceAcceso" class="form-control form-control-sm" readonly value="${esc(res.enlace)}">
+                 <div class="input-group-append"><button type="button" class="btn btn-primary btn-sm" id="copiarEnlace">Copiar</button></div>
+               </div>
+               <p class="small text-muted mt-2 mb-0">Vence en ${Number(res.dias)} días y sirve una sola vez.</p>`,
+        confirmButtonText: 'Listo',
+        allowOutsideClick: false,
+        didOpen: function(popup) {
+            popup.querySelector('#copiarEnlace').addEventListener('click', function() {
+                const campo = popup.querySelector('#enlaceAcceso');
+                campo.select();
+                document.execCommand('copy');
+                this.textContent = 'Copiado';
+            });
+        }
+    });
+};

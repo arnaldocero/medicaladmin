@@ -10,6 +10,9 @@ function iniciarSesion() {
     if (session_status() === PHP_SESSION_ACTIVE) return;
     // Que PHP no borre el archivo de sesión antes del tiempo de inactividad
     ini_set('session.gc_maxlifetime', (string)(MINUTOS_INACTIVIDAD * 60 + 600));
+    // Nombre propio: HMS está en el mismo dominio y con la cookie PHPSESSID por defecto ambos
+    // compartían la sesión (el id de un usuario de HMS se tomaba como id del panel)
+    session_name('HMSADMIN');
     $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
     session_start();

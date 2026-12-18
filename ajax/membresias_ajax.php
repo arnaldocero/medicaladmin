@@ -8,13 +8,15 @@ require_once "../includes/csrf.php";
 require_once "../includes/validacion.php";
 require_once "../includes/bitacora.php";
 require_once "../includes/planes.php";
+require_once "../includes/correo.php";
+require_once "../includes/clinicas.php";
 
 verificarSesion(["superadmin"], true);
 
 // Datos de una clínica para la bitácora
 function fotoClinica(PDO $db, $id) {
     $stmt = $db->prepare("SELECT nit_empresa, nombre_clinica, representante_legal, telefono, email_contacto,
-            plan_contratado, fecha_activacion, fecha_vencimiento
+            plan_contratado, modo_facturacion, modulos_inactivos, fecha_activacion, fecha_vencimiento
         FROM clientes_clinicas WHERE id = :id");
     $stmt->execute([":id" => $id]);
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -37,7 +39,8 @@ try {
 
         // Con el nombre del plan, su límite y los usuarios activos de cada clínica
         $stmt = $db->prepare("SELECT c.*, p.nombre AS plan_nombre, p.max_usuarios,
-                (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1) AS usuarios_activos
+                (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") AS usuarios_activos,
+                DATEDIFF(c.fecha_vencimiento, CURDATE()) AS dias
             FROM clientes_clinicas c
             LEFT JOIN planes p ON p.codigo = c.plan_contratado
             $where ORDER BY c.estado DESC, c.id DESC");
@@ -61,6 +64,7 @@ try {
         $vencimiento = fechaPost('fecha_vencimiento', 'La fecha de vencimiento');
         if ($vencimiento <= $activacion) errorValidacion("La fecha de vencimiento debe ser posterior a la de activación");
 
+        $configHms = configuracionPost();
         $datos = [
             ":nit" => $nit,
             ":nom" => textoPost('nombre_clinica', 'El nombre de la clínica', 200),
@@ -69,8 +73,12 @@ try {
             ":ema" => emailPost('email_contacto', 'El email de contacto', false),
             ":pla" => $plan,
             ":f_a" => $activacion,
-            ":f_v" => $vencimiento
+            ":f_v" => $vencimiento,
+            ":modo" => $configHms['modo'],
+            ":inac" => $configHms['inactivos']
         ];
+        // Una clínica nueva se crea lista para entrar: con su sede y su administrador
+        $alta = $id === null ? datosAltaPost($db, $datos[":nom"]) : null;
 
         $antes = $id !== null ? fotoClinica($db, $id) : null;
 
@@ -78,14 +86,14 @@ try {
             // EDITAR
             $sql = "UPDATE clientes_clinicas SET nit_empresa=:nit, nombre_clinica=:nom, representante_legal=:rep,
                     telefono=:tel, email_contacto=:ema, plan_contratado=:pla, fecha_activacion=:f_a,
-                    fecha_vencimiento=:f_v WHERE id=:id";
+                    fecha_vencimiento=:f_v, modo_facturacion=:modo, modulos_inactivos=:inac WHERE id=:id";
             $stmt = $db->prepare($sql);
             $stmt->bindValue(":id", $id, PDO::PARAM_INT);
         } else {
             // NUEVO
             $sql = "INSERT INTO clientes_clinicas (nit_empresa, nombre_clinica, representante_legal, telefono,
-                    email_contacto, plan_contratado, fecha_activacion, fecha_vencimiento, estado)
-                    VALUES (:nit, :nom, :rep, :tel, :ema, :pla, :f_a, :f_v, 1)";
+                    email_contacto, plan_contratado, fecha_activacion, fecha_vencimiento, modo_facturacion, modulos_inactivos, estado)
+                    VALUES (:nit, :nom, :rep, :tel, :ema, :pla, :f_a, :f_v, :modo, :inac, 1)";
             $stmt = $db->prepare($sql);
         }
 
@@ -93,27 +101,38 @@ try {
             $stmt->bindValue($key, $val);
         }
 
+        $adminId = null;
+        $db->beginTransaction();
         try {
             $stmt->execute();
+            $idGuardado = $id ?? (int)$db->lastInsertId();
+            if ($alta) {
+                $adminId = completarAltaClinica($db, $idGuardado, $alta, ['nit' => $nit, 'telefono' => $telefono, 'email' => $datos[":ema"]]);
+            }
+            $db->commit();
         } catch (PDOException $e) {
+            $db->rollBack();
             if (esDuplicado($e)) errorValidacion("Ya existe una clínica con ese NIT (puede estar inactiva)");
             throw $e;
         }
 
-        $idGuardado = $id ?? (int)$db->lastInsertId();
         $cambios = cambiosEntre($antes, fotoClinica($db, $idGuardado));
         $etiqueta = $datos[":nom"] . " (NIT " . $nit . ")";
         if ($id === null) {
             registrarBitacora($db, "crear", "clinica", $idGuardado, "Creó la clínica $etiqueta", $cambios);
         } elseif ($cambios) {
             registrarBitacora($db, "editar", "clinica", $idGuardado, "Editó la clínica $etiqueta", $cambios);
+            if (isset($cambios["modo_facturacion"]) || isset($cambios["modulos_inactivos"])) {
+                auditarEnClinica($db, $idGuardado, "Configuración del proveedor: facturación " . MODOS_FACTURACION[$configHms['modo']]
+                    . "; módulos apagados: " . ($configHms['inactivos'] ?? 'ninguno'));
+            }
         }
 
         // Si el nuevo plan tiene un límite menor que los usuarios activos actuales, se avisa (no se desactiva a nadie)
         $aviso = null;
         $max = $planes[$plan]["max_usuarios"];
         if ($id !== null && $max !== null) {
-            $stmt = $db->prepare("SELECT COUNT(*) FROM usuarios_clinicas WHERE clinica_id = :id AND estado = 1");
+            $stmt = $db->prepare("SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = :id AND u.estado = 1 AND " . SIN_PACIENTES);
             $stmt->execute([":id" => $idGuardado]);
             $activos = (int)$stmt->fetchColumn();
             if ($activos > (int)$max) {
@@ -122,7 +141,34 @@ try {
             }
         }
 
-        echo json_encode(["status" => "success", "aviso" => $aviso]);
+        $respuesta = ["status" => "success", "aviso" => $aviso];
+        if ($adminId !== null) {
+            registrarBitacora($db, "crear", "usuario_clinica", $adminId, "Creó el administrador " . $alta['admin_usuario'] . " de la clínica $etiqueta");
+            auditarEnClinica($db, $idGuardado, "El proveedor creó la clínica, su sede {$alta['sede_nombre']} y el administrador {$alta['admin_nombre']}");
+            $enlace = crearEnlaceAcceso($db, $adminId);
+            $respuesta += ["nueva" => true, "usuario" => $alta['admin_usuario'], "enlace" => $enlace, "dias" => DIAS_ENLACE_ACCESO,
+                "enviado" => ($_POST['enviar_acceso'] ?? '') === '1'
+                    && enviarEnlaceAcceso($alta['admin_email'], $alta['admin_nombre'], $alta['admin_usuario'], $datos[":nom"], $enlace)];
+        }
+        echo json_encode($respuesta);
+        exit;
+    }
+
+    // Renovar: suma meses desde el vencimiento actual, o desde hoy si ya venció
+    if ($action == 'renovar') {
+        $id = idPost('id');
+        if ($id === null) errorValidacion("Identificador no válido");
+        $meses = $_POST['meses'] ?? '';
+        if (!in_array($meses, ['1', '3', '6', '12'], true)) errorValidacion("Periodo no válido");
+        $antes = fotoClinica($db, $id);
+        if (!$antes) errorValidacion("La clínica no existe");
+
+        $db->prepare("UPDATE clientes_clinicas SET fecha_vencimiento = GREATEST(COALESCE(fecha_vencimiento, CURDATE()), CURDATE()) + INTERVAL " . (int)$meses . " MONTH WHERE id = :id")
+           ->execute([":id" => $id]);
+        $despues = fotoClinica($db, $id);
+        registrarBitacora($db, "editar", "clinica", $id, "Renovó por $meses mes(es) la clínica " . $antes["nombre_clinica"] . " (NIT " . $antes["nit_empresa"] . ")",
+            cambiosEntre($antes, $despues));
+        echo json_encode(["status" => "success", "fecha" => $despues["fecha_vencimiento"]]);
         exit;
     }
 
@@ -134,7 +180,8 @@ try {
         exit;
     }
 
-    // Desactivar / reactivar. La clínica nunca se borra: sus usuarios, pacientes,
+    // Suspender / reactivar: HMS cierra la sesión de los usuarios de una clínica suspendida en menos
+    // de un minuto y no los deja entrar. La clínica nunca se borra: sus usuarios, pacientes,
     // historias clínicas, facturas, etc. dependen de ella.
     if ($action == 'cambiar_estado') {
         $id = idPost('id');
@@ -150,15 +197,16 @@ try {
         $stmt->execute([":nuevo" => $nuevo, ":id" => $id, ":nuevo2" => $nuevo]);
         if ($stmt->rowCount() > 0) {
             registrarBitacora($db, $nuevo ? "activar" : "desactivar", "clinica", $id,
-                ($nuevo ? "Reactivó" : "Desactivó") . " la clínica " . $antes["nombre_clinica"] . " (NIT " . $antes["nit_empresa"] . ")",
-                ["estado" => ["antes" => $nuevo ? "Inactiva" : "Activa", "despues" => $nuevo ? "Activa" : "Inactiva"]]);
+                ($nuevo ? "Reactivó" : "Suspendió") . " la clínica " . $antes["nombre_clinica"] . " (NIT " . $antes["nit_empresa"] . ")",
+                ["estado" => ["antes" => $nuevo ? "Suspendida" : "Activa", "despues" => $nuevo ? "Activa" : "Suspendida"]]);
+            auditarEnClinica($db, $id, $nuevo ? "El proveedor reactivó la clínica" : "El proveedor suspendió la clínica");
         }
 
         // Al reactivar se avisa si la membresía ya venció
         $aviso = null;
         if ($nuevo === 1 && $antes["fecha_vencimiento"] < $db->query("SELECT CURDATE()")->fetchColumn()) {
             $aviso = "La clínica está activa de nuevo, pero su membresía venció el " . $antes["fecha_vencimiento"]
-                   . ". Edítala para renovar la fecha de vencimiento.";
+                   . ". Sus usuarios no podrán entrar hasta que la renueves.";
         }
         echo json_encode(["status" => "success", "aviso" => $aviso]);
         exit;

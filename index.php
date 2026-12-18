@@ -5,6 +5,7 @@
 const DIAS_AVISO = 30; // "por vencer" = vence dentro de estos días
 
 require_once "class/Conexion.php";
+require_once "includes/planes.php";
 $db = Conexion::conectar();
 
 $resumen = $db->query("SELECT
@@ -16,19 +17,17 @@ $resumen = $db->query("SELECT
 
 $usuariosActivos = $db->query("SELECT COUNT(*) FROM usuarios_clinicas u
     INNER JOIN clientes_clinicas c ON u.clinica_id = c.id
-    WHERE u.estado = 1 AND c.estado = 1")->fetchColumn();
+    WHERE u.estado = 1 AND c.estado = 1 AND " . SIN_PACIENTES)->fetchColumn();
 
 // Clínicas vencidas o que vencen pronto, las más urgentes primero
 $alertas = $db->query("SELECT c.nombre_clinica, c.nit_empresa, c.plan_contratado, c.fecha_vencimiento,
         (SELECT p.nombre FROM planes p WHERE p.codigo = c.plan_contratado) AS plan_nombre,
         DATEDIFF(c.fecha_vencimiento, CURDATE()) AS dias,
-        (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1) AS usuarios
+        (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") AS usuarios
     FROM clientes_clinicas c
     WHERE c.estado = 1
       AND (c.fecha_vencimiento IS NULL OR c.fecha_vencimiento <= CURDATE() + INTERVAL " . DIAS_AVISO . " DAY)
     ORDER BY c.fecha_vencimiento IS NOT NULL, c.fecha_vencimiento ASC")->fetchAll(PDO::FETCH_ASSOC);
-
-require_once "includes/planes.php";
 
 // Por plan: clínicas activas, vigentes e ingreso mensual (solo cuentan las membresías vigentes)
 $porPlan = $db->query("SELECT p.codigo, p.nombre, p.precio_mensual,
@@ -42,7 +41,7 @@ $ingresoMensual = array_sum(array_column($porPlan, "ingreso"));
 
 // Clínicas activas con más usuarios activos que el límite de su plan
 $excedidas = $db->query("SELECT c.nombre_clinica, c.nit_empresa, p.nombre AS plan, p.max_usuarios,
-        (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1) AS usuarios
+        (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") AS usuarios
     FROM clientes_clinicas c
     INNER JOIN planes p ON p.codigo = c.plan_contratado
     WHERE c.estado = 1 AND p.max_usuarios IS NOT NULL

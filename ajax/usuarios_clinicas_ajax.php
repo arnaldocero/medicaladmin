@@ -7,6 +7,8 @@ require_once "../includes/csrf.php";
 require_once "../includes/validacion.php";
 require_once "../includes/bitacora.php";
 require_once "../includes/planes.php";
+require_once "../includes/correo.php";
+require_once "../includes/clinicas.php";
 
 // Datos legibles de un usuario de clínica para la bitácora (clínica y rol por nombre)
 function fotoUsuarioClinica(PDO $db, $id) {
@@ -33,7 +35,7 @@ try {
 
     if ($action == 'listar_global') {
         // Filtros opcionales: clinica_id y estado (1 = activos [por defecto], 0 = inactivos, todos)
-        $where = [];
+        $where = [SIN_PACIENTES];   // los pacientes no son usuarios del sistema
         $params = [];
         $estado = $_GET['estado'] ?? '1';
         if ($estado === '1' || $estado === '0') {
@@ -121,7 +123,7 @@ try {
         $stmt->execute([":id" => $clinicaId]);
         if (!$stmt->fetchColumn()) errorValidacion("La clínica seleccionada no existe o está inactiva");
 
-        $stmt = $db->prepare("SELECT COUNT(*) FROM roles_clinicas WHERE id = :id");
+        $stmt = $db->prepare("SELECT COUNT(*) FROM roles_clinicas u WHERE u.id = :id AND u.id NOT IN (5, 8, 9)");
         $stmt->execute([":id" => $rolId]);
         if (!$stmt->fetchColumn()) errorValidacion("El rol seleccionado no existe");
 
@@ -183,6 +185,30 @@ try {
         $stmt->bindValue(":id", $_POST['id'] ?? 0, PDO::PARAM_INT);
         $stmt->execute();
         echo json_encode($stmt->fetch(PDO::FETCH_ASSOC));
+        exit;
+    }
+
+    // Enlace de un solo uso para que el usuario cree (o cambie) su contraseña sin que el panel la conozca
+    if ($action == 'enlace_acceso') {
+        $id = idPost('id');
+        if ($id === null) errorValidacion("Identificador no válido");
+        if (urlHms() === '') errorValidacion("Falta 'url_base' o 'hms_url' en config.php");
+        $stmt = $db->prepare("SELECT u.nombre, u.usuario, u.email, u.estado, u.clinica_id, c.nombre_clinica, c.estado AS clinica_estado
+            FROM usuarios_clinicas u INNER JOIN clientes_clinicas c ON c.id = u.clinica_id WHERE u.id = :id AND " . SIN_PACIENTES);
+        $stmt->execute([":id" => $id]);
+        $u = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$u) errorValidacion("El usuario no existe");
+        if (!(int)$u["estado"]) errorValidacion("El usuario está inactivo: reactívalo primero");
+        if (!(int)$u["clinica_estado"]) errorValidacion("La clínica está suspendida: reactívala primero");
+
+        $enviar = ($_POST['enviar'] ?? '') === '1';
+        if ($enviar && !filter_var($u["email"], FILTER_VALIDATE_EMAIL)) errorValidacion("El usuario no tiene un email válido");
+        $enlace = crearEnlaceAcceso($db, $id);
+        $enviado = $enviar && enviarEnlaceAcceso($u["email"], $u["nombre"], $u["usuario"], $u["nombre_clinica"], $enlace);
+        registrarBitacora($db, "editar", "usuario_clinica", $id, "Generó un enlace de acceso para " . $u["usuario"] . " (" . $u["nombre_clinica"] . ")"
+            . ($enviado ? " y lo envió a su correo" : ""));
+        auditarEnClinica($db, (int)$u["clinica_id"], "El proveedor generó un enlace para que {$u['nombre']} cree su contraseña");
+        echo json_encode(["status" => "success", "enlace" => $enlace, "usuario" => $u["usuario"], "enviado" => $enviado, "dias" => DIAS_ENLACE_ACCESO]);
         exit;
     }
 

@@ -27,7 +27,7 @@ $clinicasFiltro = Conexion::conectar()
                                     <select id="filtroClinica" class="form-control form-control-sm">
                                         <option value="">Todas las clínicas</option>
                                         <?php foreach ($clinicasFiltro as $c): ?>
-                                        <option value="<?php echo (int)$c["id"]; ?>"><?php echo htmlspecialchars($c["nombre_clinica"], ENT_QUOTES, "UTF-8") . ($c["estado"] ? "" : " (inactiva)"); ?></option>
+                                        <option value="<?php echo (int)$c["id"]; ?>"<?php echo (int)($_GET["clinica"] ?? 0) === (int)$c["id"] ? " selected" : ""; ?>><?php echo htmlspecialchars($c["nombre_clinica"], ENT_QUOTES, "UTF-8") . ($c["estado"] ? "" : " (inactiva)"); ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
@@ -91,7 +91,7 @@ $clinicasFiltro = Conexion::conectar()
                             <select name="rol_id" id="rol_id" class="form-control" required>
                                 <option value="">Seleccione Rol...</option>
                                 <?php
-                                $resR = $db->query("SELECT id, nombre_rol FROM roles_clinicas");
+                                $resR = $db->query("SELECT id, nombre_rol FROM roles_clinicas WHERE id NOT IN (5, 8, 9) ORDER BY nombre_rol");
                                 while($r = $resR->fetch(PDO::FETCH_ASSOC)) echo "<option value='".(int)$r['id']."'>".htmlspecialchars($r['nombre_rol'], ENT_QUOTES, 'UTF-8')."</option>";
                                 ?>
                             </select>

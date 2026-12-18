@@ -7,6 +7,7 @@ require_once "../includes/sesion.php";
 require_once "../includes/csrf.php";
 require_once "../includes/validacion.php";
 require_once "../includes/bitacora.php";
+require_once "../includes/planes.php";
 
 verificarSesion(["superadmin"], true);
 
@@ -35,7 +36,7 @@ try {
                 COALESCE(MAX(u.activos), 0) AS max_en_uso
             FROM planes p
             LEFT JOIN clientes_clinicas c ON c.plan_contratado = p.codigo AND c.estado = 1
-            LEFT JOIN (SELECT clinica_id, COUNT(*) AS activos FROM usuarios_clinicas WHERE estado = 1 GROUP BY clinica_id) u
+            LEFT JOIN (SELECT clinica_id, COUNT(*) AS activos FROM usuarios_clinicas u WHERE estado = 1 AND " . SIN_PACIENTES . " GROUP BY clinica_id) u
                    ON u.clinica_id = c.id
             GROUP BY p.id ORDER BY p.orden, p.id");
         echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
@@ -83,7 +84,7 @@ try {
         if ($max !== '') {
             $stmt = $db->prepare("SELECT COUNT(*) FROM clientes_clinicas c
                 WHERE c.estado = 1 AND c.plan_contratado = :codigo
-                  AND (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1) > :max");
+                  AND (SELECT COUNT(*) FROM usuarios_clinicas u WHERE u.clinica_id = c.id AND u.estado = 1 AND " . SIN_PACIENTES . ") > :max");
             $stmt->execute([":codigo" => $antes["codigo"], ":max" => (int)$max]);
             $excedidas = (int)$stmt->fetchColumn();
             if ($excedidas) $aviso = "$excedidas clínica(s) de este plan ya superan el nuevo límite. Aparecen en el dashboard.";
