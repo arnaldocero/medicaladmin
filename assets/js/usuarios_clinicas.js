@@ -7,6 +7,8 @@
         // Al cambiar un filtro se vuelve a pedir la lista al servidor
         $("#filtroClinica, #filtroEstado").on("change", listarTodosLosUsuarios);
 
+        $("#clinica_id_hidden").on("change", mostrarRolesDeClinica);
+
         $("#formUsuarioClinica").on("submit", function(e) {
             e.preventDefault();
             let datos = $(this).serialize() + "&action=guardar";
@@ -21,6 +23,16 @@
             });
         });
     });
+
+    // Solo los roles base y los propios de la clínica elegida
+    function mostrarRolesDeClinica() {
+        const clinica = $("#clinica_id_hidden").val();
+        $("#rol_id option[data-clinica]").each(function() {
+            const deOtra = $(this).data('clinica') != 0 && String($(this).data('clinica')) !== String(clinica);
+            $(this).prop({ disabled: deOtra, hidden: deOtra });
+            if (deOtra && this.selected) $("#rol_id").val('');
+        });
+    }
 
     window.listarTodosLosUsuarios = function() {
         const filtros = { action: 'listar_global', clinica_id: $("#filtroClinica").val(), estado: $("#filtroEstado").val() };
@@ -102,6 +114,7 @@
             $("#nombre_uc").val(u.nombre);
             $("#usuario_uc").val(u.usuario);
             $("#email_uc").val(u.email);
+            mostrarRolesDeClinica();
             $("#rol_id").val(u.rol_id);
             $("#password").val("");
             $(".modal-title").text("Editar Usuario de Clínica");
@@ -114,6 +127,7 @@
         $("#idUserC").val("");
         // Si hay una clínica filtrada, se propone para el usuario nuevo
         if ($("#filtroClinica").val()) $("#clinica_id_hidden").val($("#filtroClinica").val());
+        mostrarRolesDeClinica();
         $(".modal-title").text("Nuevo Usuario de Clínica");
     }
 })(jQuery);

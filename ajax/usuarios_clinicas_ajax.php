@@ -123,9 +123,10 @@ try {
         $stmt->execute([":id" => $clinicaId]);
         if (!$stmt->fetchColumn()) errorValidacion("La clínica seleccionada no existe o está inactiva");
 
-        $stmt = $db->prepare("SELECT COUNT(*) FROM roles_clinicas u WHERE u.id = :id AND u.id NOT IN (5, 8, 9)");
-        $stmt->execute([":id" => $rolId]);
-        if (!$stmt->fetchColumn()) errorValidacion("El rol seleccionado no existe");
+        // Roles base (clinica_id NULL) o propios de esa clínica, nunca los de otra
+        $stmt = $db->prepare("SELECT COUNT(*) FROM roles_clinicas u WHERE u.id = :id AND u.id NOT IN (5, 8, 9) AND (u.clinica_id IS NULL OR u.clinica_id = :clinica)");
+        $stmt->execute([":id" => $rolId, ":clinica" => $clinicaId]);
+        if (!$stmt->fetchColumn()) errorValidacion("El rol seleccionado no existe en esa clínica");
 
         // El nombre de usuario no puede repetirse entre usuarios activos
         $stmt = $db->prepare("SELECT COUNT(*) FROM usuarios_clinicas WHERE usuario = :usr AND estado = 1 AND id <> :id");

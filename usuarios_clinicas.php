@@ -91,8 +91,8 @@ $clinicasFiltro = Conexion::conectar()
                             <select name="rol_id" id="rol_id" class="form-control" required>
                                 <option value="">Seleccione Rol...</option>
                                 <?php
-                                $resR = $db->query("SELECT id, nombre_rol FROM roles_clinicas WHERE id NOT IN (5, 8, 9) ORDER BY nombre_rol");
-                                while($r = $resR->fetch(PDO::FETCH_ASSOC)) echo "<option value='".(int)$r['id']."'>".htmlspecialchars($r['nombre_rol'], ENT_QUOTES, 'UTF-8')."</option>";
+                                $resR = $db->query("SELECT id, nombre_rol, clinica_id FROM roles_clinicas WHERE id NOT IN (5, 8, 9) ORDER BY nombre_rol");
+                                while($r = $resR->fetch(PDO::FETCH_ASSOC)) echo "<option value='".(int)$r['id']."' data-clinica='".(int)$r['clinica_id']."'>".htmlspecialchars($r['nombre_rol'], ENT_QUOTES, 'UTF-8')."</option>";
                                 ?>
                             </select>
                         </div>
